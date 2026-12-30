@@ -1,0 +1,21 @@
+/* only for approve.html; changing it needs an approval itself */
+:root { color-scheme: light dark; --line: light-dark(#d3d3ce, #3f4045); --soft: light-dark(#f2f2ef, #26272b); --link: light-dark(#0b57d0, #9cc0ff); }
+body { max-width: 760px; margin: 0 auto; padding: 20px 20px 80px; background: light-dark(#fff, #191a1c); color: light-dark(#1d1d1f, #e8e8e6); overflow-wrap: anywhere;
+  font: 16px/1.7 "Segoe UI Variable Text", "Segoe UI", "Noto Sans TC", "Microsoft JhengHei UI", system-ui, sans-serif; }
+h1 { font-size: 22px; line-height: 1.4; }
+h4 { margin: 24px 0 4px; font-size: 16px; }
+ul { margin: 4px 0; padding-left: 22px; }
+a, summary { color: var(--link); }
+summary { cursor: pointer; margin-top: 12px; }
+.stops li { list-style: "✓  "; }
+.untested li { list-style: "！ "; }
+pre { max-height: 60vh; overflow: auto; padding: 12px; background: var(--soft); border-radius: 8px; font-size: 13px; line-height: 1.5; overflow-wrap: normal; }
+/* colours of the differences, the same as in style.css */
+pre .s { color: light-dark(#1b6e3a, #7fd6a0); }
+pre .d { color: light-dark(#b3261e, #ff9d94); }
+pre .f { color: var(--link); }
+form { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+button { font: inherit; font-weight: 600; margin-right: 12px; padding: 8px 18px; border: 0; border-radius: 8px; background: light-dark(#1d1d1f, #e8e8e6); color: light-dark(#fff, #191a1c); cursor: pointer; }
+button.plain { margin: 0; padding: 0; background: none; color: var(--link); font-weight: 400; text-decoration: underline; }
+form.back, #later { margin: 0; padding: 0; border: 0; }
+.box button { display: none; }

@@ -1,0 +1,5 @@
+<div class="part" data-title="{{ artifact.title }}">
+{% if artifact.kind == "file" %}<p class="source">{{ artifact.repo }}/{{ artifact.path }}</p>{% endif %}
+{% if isolated %}<iframe sandbox src="/artifacts/{{ artifact.id }}/view" title="{{ artifact.title }}"></iframe>
+{% else %}{{ html }}{% endif %}
+</div>

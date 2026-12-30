@@ -1,0 +1,107 @@
+{# what to try, step by step, or what to know before saying yes #}
+{% from "_sheet.html" import check %}
+{% macro cards(ids) %}{% for id in ids %}<a href="/cards/{{ id }}">#{{ id }}</a>{{ "、" if not loop.last }}{% endfor %}{% endmacro %}
+
+{% macro steps(c) %}
+<ol class="steps">
+  {% for s in c.told.steps %}
+  <li><div><b>{{ s.do }}</b><p><span>應該看到</span>{{ s.see }}</p><p><span>算不對</span>{{ s.wrong }}</p></div>
+    <a href="/changes/{{ c.id }}/shot/{{ loop.index }}?v={{ c.commit_id[:12] }}" target="_blank" title="系統走過這一步的截圖"><img src="/changes/{{ c.id }}/shot/{{ loop.index }}?v={{ c.commit_id[:12] }}" alt="第 {{ loop.index }} 步的截圖" loading="lazy"></a></li>
+  {% endfor %}
+</ol>
+<h4>試用版試不到的</h4>
+<ul>{% for x in c.told.cannot %}<li>{{ x }}</li>{% endfor %}</ul>
+{% endmacro %}
+
+{% macro behind(c) %}{% if c.untested %}測試在背景跑，沒過會自動退回並通知你。{% elif c.unreviewed %}測試過了，正在背景審查。{% endif %}{% endmacro %}
+
+{% macro serious(c) %}
+{% if c.told.found %}<p><b>審查找到嚴重問題：</b></p>
+<ul>{% for x in c.told.found %}<li>{{ x.what }}</li>{% endfor %}</ul>{% endif %}
+{% if c.told.known %}<details class="known"><summary>已知的小問題（{{ c.told.known|length }}）</summary><ul>{% for x in c.told.known %}<li>{{ x }}</li>{% endfor %}</ul></details>{% endif %}
+{% endmacro %}
+
+{% macro mend(c, label, main=false) %}{% if c.told.found and not c.told.asked %}<form method="post" action="/changes/{{ c.id }}/mend"><button{% if main %} class="main"{% endif %}>{{ label }}</button></form>{% endif %}{% endmacro %}
+
+{% macro change(c, says, clash, more, fix) %}
+<section class="change">
+  <b>改工作台：{{ c.about }}</b>
+  {% if says %}<p>{{ says }}</p>{% endif %}
+  {% if c.working %}
+    {% if c.next %}<p>做完接著改：{{ c.next }}</p>{% endif %}
+    {% if c.state == "building" and c.slot and c.url %}
+    <p>改的時候可以繼續用<a href="{{ c.url }}" target="_blank" rel="noreferrer">現在的試用版</a>，新的一版好了會自動換上。想到什麼直接在下面說。</p>
+    <div class="choices"><form method="post" action="/changes/{{ c.id }}/shut"><button>先收起</button></form></div>
+    {% elif c.state == "opening" and c.slot and c.url %}
+    <p>換好前可以繼續用<a href="{{ c.url }}" target="_blank" rel="noreferrer">現在的試用版</a>。</p>
+    {% elif c.state == "building" %}<small>想到什麼直接在下面說，這版做完就接著改。</small>{% endif %}
+    {% if c.state == "building" and c.after and "等 #" in says %}
+    <div class="choices">
+      <form method="post" action="/changes/{{ c.id }}/go"><button>不等，直接做</button></form>
+      <form method="post" action="/changes/{{ c.id }}/drop"><button>丟棄</button></form>
+    </div>
+    {% elif c.state == "keeping" and not c.going_live %}
+    <small>想停下來，在下面說「先不要上線」。</small>
+    {% endif %}
+  {% elif c.state == "live" %}
+    {{ serious(c) }}
+    <div class="choices">{{ mend(c, fix, true) }}</div>
+  {% elif c.state == "unproven" %}
+    <p><b>已上線，等你確認。</b>{{ behind(c) }}要退回，直接說「退回」。</p>
+    {{ serious(c) }}
+    {% if c.told.check %}{{ check(c.told.check) }}{% endif %}
+    {% if more.proving %}<p>正在實際跑一次，結果會寫在上面。</p>{% endif %}
+    {% if c.told.check and c.told.check.ask %}<small>按「驗證」會在這張卡送出：「{{ c.told.check.ask }}」</small>{% endif %}
+    <div class="choices">
+      {% if c.told.check and c.told.check.ask and not more.proving %}<form method="post" action="/changes/{{ c.id }}/prove"><button{% if more.prove %} class="main"{% endif %}>{{ "驗證" if more.prove else "再驗證一次" }}</button></form>{% endif %}
+      <form method="post" action="/changes/{{ c.id }}/confirm"><button{% if more.prove %} disabled title="先驗證一次"{% else %} class="main"{% endif %}>正常，完成</button></form>
+      {{ mend(c, fix) }}
+    </div>
+    <small>想再改，直接在下面說；新的一版核准前，正式站維持現在這版。</small>
+  {% else %}
+    {% if c.state == "ready" and not c.told %}<p>這張是舊的做法，還沒有說明。跟上最新版時會一起補上，好了會通知你。</p>
+    {% elif c.state == "ready" %}
+    {% if c.told.failing %}<p><b>檢查沒有全過，還不能上線。</b></p>
+    <details><summary>看哪裡沒過</summary><pre><code>{{ c.told.failing }}</code></pre></details>
+    {% if c.slot %}<p><a href="{{ c.url }}" target="_blank" rel="noreferrer">打開試用版</a>（密碼 <code>trial</code>）</p>{% endif %}
+    {% elif c.looks %}
+    <h4>怎麼試</h4>
+    {% if c.slot %}<p><a href="{{ c.url }}" target="_blank" rel="noreferrer">打開試用版</a>（不用密碼，裡面是範例資料，可以隨便按）</p>
+    {% else %}<p>系統已經照這些步驟走過一遍，截圖在右邊。按「試用」打開你自己的試用版。</p>{% endif %}
+    {{ steps(c) }}
+    {% if c.slot and c.shown != c.commit_id %}<p>{{ "新版的試用版沒換成，現在開著的還是舊版。" if c.told.trial_failed == c.commit_id else "正在背景換上最新版的試用版，換好前舊的照常可以用。" }}</p>{% endif %}
+    {% endif %}
+    {% if c.ability and not c.told.failing %}
+    <p class="note">{{ "另外，這項也改到試用版看不到的部分，請看完再決定：" if c.looks else "這項沒辦法在試用版試，請看完再決定：" }}</p>
+    <ul>{% for x in c.told.can %}<li>{{ x }}</li>{% endfor %}</ul>
+    <small>碰得到什麼、擋不住什麼和審查結果，都在「看說明並核准」那一頁。</small>
+    {% endif %}
+    {{ serious(c) }}
+    {% if c.told.fast %}<p>改好了，還沒有上線。按「留下來用」就上線，測試在上線後跑。</p>
+    {% elif not c.looks and not c.ability and not c.told.failing %}<p>這項在試用版看不到，改了什麼寫在上面。上線後不對，說「退回」就可以。</p>{% endif %}
+    {% if clash %}<p>和 {{ cards(clash) }} 改到同一處。其中一張上線後，另一張會自動修好，再請你重新看過。</p>{% endif %}
+    <details><summary>改了 {{ c.files|length }} 個檔案</summary><ul>{% for f in c.files %}<li>{{ f }}{% if f in c.guarded %} <span class="scope framework">要核准</span>{% endif %}</li>{% endfor %}</ul>
+      {% if c.diff_id %}<button type="button" data-artifact-open="{{ c.diff_id }}">看程式差異</button>{% endif %}</details>
+    {% endif %}
+    <div class="choices">
+      {% if c.state == "ready" %}{{ mend(c, fix) }}{% endif %}
+      {% if c.state == "ready" and c.told.failing %}{% if not c.told.asked %}<form method="post" action="/changes/{{ c.id }}/again"><button class="main">{{ fix }}</button></form>{% endif %}
+      {% elif c.state == "ready" and c.told and (c.slot and c.shown or not c.looks) %}
+      {# that page does not load page.js: a form goes there without being taken for a link #}
+      {% if c.ability %}<form action="/changes/{{ c.id }}/approve"><button class="main">看說明並核准</button></form>
+      {% else %}<form method="post" action="/changes/{{ c.id }}/keep"><input type="hidden" name="commit" value="{{ c.commit_id }}"><button class="main">留下來用</button></form>{% endif %}
+      {% endif %}
+      {% if c.state == "ready" and c.told and c.looks %}
+      {% if c.slot %}
+      {% if c.shown != c.commit_id and c.told.trial_failed == c.commit_id %}<form method="post" action="/changes/{{ c.id }}/try"><button>換成最新版</button></form>{% endif %}
+      <form method="post" action="/changes/{{ c.id }}/shut"><button>先收起</button></form>
+      {% else %}<form method="post" action="/changes/{{ c.id }}/try"><button{% if not c.told.failing %} class="main"{% endif %}>試用</button></form>{% endif %}
+      {% endif %}
+      {% if c.state == "undone" and c.next and not c.told.asked %}<form method="post" action="/changes/{{ c.id }}/again"><button class="main">{{ fix }}</button></form>{% endif %}
+      {% if c.state == "failed" and not c.told.asked %}<form method="post" action="/changes/{{ c.id }}/again"><button class="main">從卡住的地方繼續</button></form>{% endif %}
+      <details><summary>丟棄</summary><form method="post" action="/changes/{{ c.id }}/drop"><small>會刪掉這項改動{% if c.files %}（{{ c.files|length }} 個檔案）{% endif %}和試用版，救不回來。{% if c.up %}正式站維持現在這版。{% endif %}</small><button>確定丟棄</button></form></details>
+    </div>
+    <small>想再改，直接在下面說，例如「按鈕大一點」。試用版會開著，可以邊試邊說。</small>
+  {% endif %}
+</section>
+{% endmacro %}

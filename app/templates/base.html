@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if waiting %}({{ waiting }}) {% endif %}工作台</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ VERSION }}">
+  <script src="/static/early.js?v={{ VERSION }}"></script>
+  <script src="/static/page.js?v={{ VERSION }}" defer></script>
+</head>
+<body class="{% block page %}login{% endblock %}">
+<div id="notice" role="status" hidden></div>
+{% block body %}{% endblock %}</body>
+</html>

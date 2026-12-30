@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block page %}alone{% endblock %}
+{% block body %}
+<header><h1>{{ artifact.title }}</h1><a href="/cards/{{ card_id }}">回到卡片</a><a href="/artifacts/{{ artifact.id }}/raw">下載</a></header>
+{% include "_panel.html" %}
+{% endblock %}

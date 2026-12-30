@@ -1,0 +1,32 @@
+{# what a change can do, as the user is told before agreeing to it and when checking it #}
+{% macro sheet(told) %}
+{% for key, name in (("can", "多了什麼能力"), ("reach", "碰得到什麼"), ("stops", "測試擋住哪些情況"), ("untested", "已知擋不住、沒有測到的")) if key != "stops" or told.get(key) %}
+<h4>{{ name }}</h4>
+<ul class="{{ key }}">{% for x in told[key] %}<li>{{ x }}</li>{% else %}<li>（沒有）</li>{% endfor %}</ul>
+{% endfor %}
+{% if told.review %}{% set r = told.review %}
+<h4>審查結果</h4>
+<ul class="review">
+  {% if r.skipped %}<li>這次是修審查找到的問題，只跑測試，沒有再審查</li>
+  {% elif r.known is defined %}
+  {% if r.high %}<li>找到並修好嚴重的 {{ r.high|length }} 個，都有測試重現<ul>{% for x in r.high %}<li>{{ x }}</li>{% endfor %}</ul></li>{% endif %}
+  {% if r.known %}<li><details class="known"><summary>已知的小問題（{{ r.known|length }}），沒有修</summary><ul>{% for x in r.known %}<li>{{ x }}</li>{% endfor %}</ul></details></li>{% endif %}
+  {% if not r.high and not r.known %}<li>沒有跨過四條界線，也沒有找到別的問題</li>{% endif %}
+  {% else %}
+  {% if r.high or r.medium %}<li>找到並修好：{% if r.high %}嚴重 {{ r.high|length }} 個（有測試重現，也複查過）{% endif %}{{ "，" if r.high and r.medium }}{% if r.medium %}中等 {{ r.medium|length }} 個{% endif %}
+    <details><summary>看修了什麼</summary><ul>{% for x in r.high %}<li>嚴重：{{ x }}</li>{% endfor %}{% for x in r.medium %}<li>中等：{{ x }}</li>{% endfor %}</ul></details></li>
+  {% elif not r.left and not r.low %}<li>沒有找到問題，說明也核對過</li>{% endif %}
+  {% for x in r.left %}<li>{{ x }}</li>{% endfor %}
+  {% if r.low %}<li><details class="known"><summary>已知的小問題（{{ r.low|length }}），沒有修</summary><ul>{% for x in r.low %}<li>{{ x }}</li>{% endfor %}</ul></details></li>{% endif %}
+  {% endif %}
+  {% if r.later %}<li>審查之後又改過，那部分沒有再審查</li>{% endif %}
+</ul>
+{% endif %}
+<h4>上線後怎麼驗證</h4>
+{{ check(told.check) }}
+{% endmacro %}
+
+{% macro check(this) %}
+<ul>{% for s in this.setup %}<li>先做：{{ s.do }}{% if s.paste %}<div class="box"><button class="copy" type="button" data-icon="copy" aria-label="複製" title="複製"></button><pre><code>{{ s.paste }}</code></pre></div>{% endif %}</li>{% endfor %}
+  <li>{{ this.do }}</li><li>應該看到：{{ this.see }}</li></ul>
+{% endmacro %}

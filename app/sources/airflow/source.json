@@ -1,0 +1,11 @@
+{
+  "name": "Airflow",
+  "icon": "🌀",
+  "about": "DAG 執行失敗時開對話，之後成功會註明已恢復。只讀取，不改你的 Airflow。",
+  "every": 60,
+  "fields": [
+    {"key": "url", "label": "網址（打開 Airflow 首頁的那個，例如 http://airflow.example:8080）"},
+    {"key": "user", "label": "帳號"},
+    {"key": "password", "label": "密碼", "secret": true}
+  ]
+}

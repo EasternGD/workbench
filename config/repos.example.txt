@@ -1,0 +1,3 @@
+# Copy to ~/.config/workbench/repos.txt. One repo per line: name, then its folder on this computer.
+# The agent can read everything in these folders except credentials.
+myproject ~/repos/myproject

@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% from "_change.html" import change %}
+{% from "_work.html" import edit_body, advanced_body, fold, line_of %}
+{% import "_list.html" as list with context %}
+{% macro icon(name, label) %}data-icon="{{ name }}" aria-label="{{ label }}" title="{{ label }}"{% endmacro %}
+{% macro shown(images) %}{% if images %}<div class="pictures">{% for i in images %}
+  {% if i.gone %}<small>圖片已刪除（只保留 {{ IMAGE_DAYS }} 天）</small>{% else %}<a href="/images/{{ i.id }}" target="_blank"><img src="/images/{{ i.id }}" alt="貼上的圖片"></a>{% endif %}
+{% endfor %}</div>{% endif %}{% endmacro %}
+{% macro attach() %}<button class="attach" type="button" {{ icon("attach", "附加圖片") }}></button><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>{% endmacro %}
+{% macro password_line(s, what) %}<p>{{ what }}：在跑工作台背景程式的電腦上執行這一行。</p>
+  <div class="command"><pre><code>{{ s.command }}</code></pre><button type="button" class="copy" {{ icon("copy", "複製") }}></button></div>{% endmacro %}
+{% macro connect_form(s) %}
+  {% if s.kind == "calendar" and not s.tools %}
+  <p>還沒找到行事曆工具，在對話裡說「把 ~/某個資料夾 加進可讀清單」。</p>
+  {% else %}
+  <form class="connect" method="post" action="/sources/{{ s.id }}/connect">
+    {% if s.kind == "calendar" %}
+    <label>行事曆工具<select name="pick">{% for t in s.tools %}<option value="{{ t.repo }} {{ t.tool }}">{{ t.repo }}（指令 {{ t.tool }}）</option>{% endfor %}</select></label>
+    <label>行事曆上標示的名稱（可以不填）<input type="text" name="label" maxlength="30" autocomplete="off"></label>
+    {% else %}
+    {% for f in s.fields if not f.secret %}<label>{{ f.label }}<input type="text" name="{{ f.key }}" autocomplete="off" required></label>{% endfor %}
+    <p>密碼不在這裡填。</p>
+    {% endif %}
+    <button class="main">連接</button>
+  </form>
+  {% endif %}
+{% endmacro %}
+{% block page %}{{ "card" if card else "home" }}{% endblock %}
+{% block body %}
+<nav id="list">
+  <div class="top"><a class="brand" href="/">工作台</a>
+    <a href="/new" {{ icon("plus", "新對話") }}{% if new %} aria-current="page"{% endif %}></a></div>
+  <a class="calendar" href="/calendar"{% if month %} aria-current="page"{% endif %}>Calendar</a>
+  <div id="cards" data-live>{{ list.groups(groups, inbox, card.id if card) }}</div>
+  <div id="me" data-live>
+    {% set using = claude.accounts[0] if claude and claude.accounts and claude.accounts[0].current else none %}
+    {% set spent = [using.hours or 0, using.week or 0]|max if using and (using.hours is not none or using.week is not none) else none %}
+    <details>
+      <summary aria-label="帳號與設定"><i>{{ (using.name if using else "工")[0]|upper }}</i><b>{{ using.name.split("@")[0] if using else "帳號與設定" }}</b>{% if using and using.plan %}<small>{{ using.plan|capitalize }}</small>{% endif %}<u></u>
+        {% if spent is not none %}<svg viewBox="0 0 20 20" role="img"{% if spent >= 80 %} class="much"{% endif %}><title>額度已用 {{ spent }}%</title><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="{{ spent }} 100"/></svg>{% endif %}</summary>
+      <div>
+        {% if using %}<p title="{{ using.name }}">{{ using.name }}</p>{% endif %}
+        {% for name, part in ((("5 小時", using.hours), ("本週", using.week)) if using else ()) if part is not none %}<label>{{ name }}<progress max="100" value="{{ part }}"></progress>{{ part }}%</label>{% endfor %}
+        {% for a in (claude.others if claude else []) %}<form method="post" action="/accounts/{{ a.id }}/use"><button title="換成 {{ a.name }}"><i>{{ a.name[0]|upper }}</i><span>{{ a.name }}</span><small>{% if a.full %}{{ a.again }} 恢復{% elif a.week is not none %}本週 {{ a.week }}%{% endif %}</small></button></form>{% endfor %}
+        <a href="/settings"><span data-icon="settings"></span>設定</a>
+      </div>
+    </details>
+  </div>
+</nav>
+<div id="shade"></div>
+
+<main id="talk">
+  <div id="offline" data-live>{% if offline %}<p>電腦未連線：提醒照常，其他工作等電腦開機後處理。</p>{% endif %}</div>
+  <div id="account" data-live>
+    {% if claude and claude.lost %}<p><a href="/settings#claude">Claude 帳號 {{ claude.lost.name }} 的登入已失效，工作台不能回答，請重新登入或換帳號</a></p>
+    {% elif claude and claude.limited %}<div class="limit"><p>Claude 額度用完{% if claude.again %}，{{ claude.again }} 恢復{% endif %}。{% if not claude.others %}恢復後自動接著做。{% endif %}</p>
+      {% for a in claude.others %}<form method="post" action="/accounts/{{ a.id }}/use"><button{% if a.full %} disabled{% endif %}>換 {{ a.name }}{% if a.full %}（{{ a.again }} 恢復）{% elif a.week is not none %}（本週剩 {{ 100 - a.week }}%）{% endif %}{% if loop.first and not a.full %} <small>建議</small>{% endif %}</button></form>{% endfor %}</div>
+    {% elif claude and claude.ending %}<p><a href="/settings#claude">Claude 帳號 {{ claude.ending[0].name }} 的登入 {{ claude.ending[0].ends }} 到期，請重新登入</a></p>{% endif %}
+  </div>
+  {% if card %}
+  <header>
+    <button id="menu" type="button" {{ icon("side", "卡片清單") }}></button><a class="new" href="/new" {{ icon("plus", "新對話") }}></a>
+    <div id="head" data-live>
+      <h1 title="{{ card.title }}">{{ list.kind(card) }}<span class="no">#{{ card.id }}</span> {{ card.title }}</h1>
+      <span class="badge {{ card.status if card.mark else "yours" if card.state == "待處理" }}">{{ card.mark or card.state }}</span>
+      {% if card.status != "closed" %}
+      <form method="post" action="{% if bolt %}/advanced/{{ bolt.id }}/stop{% else %}/cards/{{ card.id }}/advanced{% endif %}"><button class="bolt" aria-pressed="{{ "true" if bolt else "false" }}" {{ icon("bolt", "高級模式開著，按一下關掉" if bolt else "開高級模式") }}></button></form>
+      {% endif %}
+      {% if card.status == "closed" %}
+      <form method="post" action="/cards/{{ card.id }}/reopen"><button {{ icon("reopen", "重開") }}></button></form>
+      {% elif not undecided %}
+      <form method="post" action="/cards/{{ card.id }}/close"><button {{ icon("check", "關閉對話，下次時間到再出現" if when else "關閉對話") }}></button></form>
+      {% endif %}
+    </div>
+    {% if card.kind == "talk" %}
+    <details class="more"><summary {{ icon("more", "更多") }}></summary>
+      <div>
+        <form method="post" action="/cards/{{ card.id }}/merge">
+          <select name="into">{% for c in cards if c.id != card.id %}<option value="{{ c.id }}">#{{ c.id }} {{ c.title }}</option>{% endfor %}</select>
+          <button>併入</button>
+        </form>
+        <form id="split" method="post" action="/cards/{{ card.id }}/split">
+          <input name="title" placeholder="新卡標題" required><button>拆卡</button>
+          <small>先在對話中勾選要搬走的訊息</small>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+  </header>
+  <div id="log">
+    <div id="where" data-live>{% if parent or children or card.kind in ("remind", "track") %}<p>
+      {% if parent %}<span>來自 <a class="from" href="/cards/{{ parent.id }}">#{{ parent.id }} {{ parent.title }}</a></span>{% endif %}
+      {% if card.kind in ("remind", "track") %}<span>{{ KIND[card.kind] }}：{{ when or "已停止" }}</span>{% endif %}
+      {% for c, state in children %}<span>{{ "開出去：" if loop.first }}<a class="from child" href="/cards/{{ c.id }}">{{ list.kind(c) }}#{{ c.id }} {{ c.title }}</a> {{ state }}</span>{% endfor %}
+    </p>{% endif %}</div>
+    <div id="reason" data-live>{% if card.reason %}<p class="reason">{{ card.reason }}</p>{% endif %}</div>
+    {% for item in past.get(0, []) %}{{ line_of(item, 0, coloured, EDIT, undo_advanced) }}{% endfor %}
+    {% for t, text, images, artifacts in turns %}
+    <article class="{{ "user" if t.role == "grant" else t.role }}" data-turn="{{ t.id }}"{% if t.role == "agent" and (t.text.startswith("**處理過程**") or "請在下面決定" in t.text) %} id="turn{{ t.id }}" data-live{% endif %}>
+      <label><input type="checkbox" name="turn_ids" value="{{ t.id }}" form="split"> {{ ROLE.get(t.role, t.role) }} · {{ t.created_at[5:16]|replace("T", " ") }}</label>
+      {{ text|render }}
+      {{ shown(images) }}
+      {% if t.role == "agent" and t.text == SIGN_IN %}<p><a href="/settings#claude">登入 Claude 帳號</a></p>{% endif %}
+      {% for a in artifacts %}<button class="artifact" type="button" data-artifact="{{ a.id }}"><b>{{ a.title }}</b><small>{{ label(a) }}</small></button>{% endfor %}
+      <div id="kept{{ t.id }}" data-live>{% for text in kept.get(t.id, []) %}<form class="kept" method="post" action="/memory/forget"><span>已記住：{{ text }}</span><input type="hidden" name="text" value="{{ text }}"><input type="hidden" name="turn" value="{{ t.id }}"><button>忘記</button></form>{% endfor %}</div>
+      {% for turn, c in used if turn == t.id %}{% if loop.first %}<p class="used">已帶入{% endif %} <a class="from" href="/cards/{{ c.id }}">#{{ c.id }} {{ c.title }}</a>{% if loop.last %}</p>{% endif %}{% endfor %}
+      {% for turn, how, c in opened if turn == t.id %}<p class="used">{{ "另開了新卡" if how == "opened" else "沒有另開新卡，同一件事在" }} <a class="from" href="/cards/{{ c.id }}">#{{ c.id }} {{ c.title }}</a></p>{% endfor %}
+    </article>
+    {% for item in past.get(t.id, []) %}{{ line_of(item, t.id, coloured, EDIT, undo_advanced) }}{% endfor %}
+    {% endfor %}
+    <div id="waiting" data-live>
+      {% for turn, c in choices %}
+      <form class="pick" method="post" action="/cards/{{ card.id }}/reply"><input type="hidden" name="text" value="用 #{{ c.id }} {{ c.title }}">
+        <button><span class="line"><b>{{ list.kind(c) }}<span class="no">#{{ c.id }}</span> {{ c.title }}</b><time>{{ c.updated_at|ago }}{% if c.status == "closed" %} 已關閉{% endif %}</time></span><small>{{ c.summary }}</small></button>
+        <a href="/cards/{{ c.id }}" target="_blank" {{ icon("tab", "先打開看看") }}></a></form>
+      {% endfor %}
+      {% for text in pending %}<article class="pending"><label>排隊中</label><p>{{ text }}</p></article>{% endfor %}
+      {% if waiting_images %}<article class="pending">{{ shown(waiting_images) }}</article>{% endif %}
+      {% for r in requests %}
+      {% set pre = prechecks.get(r.id) %}
+      {% call fold("request-" ~ r.id, folded, r.about) %}
+      <section class="request">
+        <div><b>{{ "要改個人設定嗎？" if r.scope == "config" else "要改這個 repo 嗎？" if r.scope in ("edit", "edit-big") else "要放行這類指令嗎？" if r.scope == "permit" else "要接上這個來源嗎？" if r.scope == "connect" else "要跑這個指令嗎？" if r.command else "要做這項改善嗎？" }}</b>{% if r.scope == "config" %}</b>{% for name, how, line in r.command|config_lines %}<small>{{ name }}｜{{ how }}</small><code class="task">{{ line }}</code>{% endfor %}<small>同意後由系統寫入：先備份、檢查格式，不正常會自動還原；同名的舊項目會換成新的。之後說「退回」可以還原。</small><b>{% endif %}{% if not r.command %}<span class="scope {{ r.scope }}">改{{ SCOPE[r.scope] }}</span>{% endif %}{% if r.scope == "connect" %}</b>{% for name, value in r.command|connect_lines(r.name) %}<small>{{ name }}</small><code class="task">{{ value }}</code>{% endfor %}<small>同意後在你的電腦上寫入並試讀，成功就啟用。密碼不會經過這裡。</small><b>{% endif %}{% if r.scope not in ("config", "connect") and (card.kind != "improve" or card.created_by != "agent") %}<p>{{ r.about }}</p>{% if r.why %}<small>{{ r.why }}</small>{% endif %}{% endif %}
+          {% if r.scope in ("edit", "edit-big") %}<code class="task">{{ r.command }}</code><small>{% if r.scope == "edit-big" %}大改動：改在另外一份 worktree，原資料夾不動。{% else %}直接改 {{ r.name }} 的資料夾：先備份要改的檔案，不動你還沒 commit 的內容。{% endif %}同意後跑相關測試；不 commit、不 push、不部署。</small>
+          {% if pre and not pre.done %}<small class="running">正在確認做不做得到，確認完才能同意</small>{% endif %}{% for note in (pre.notes if pre else []) %}<small>{{ note }}</small>{% endfor %}
+          {% elif r.scope == "permit" %}<code>{{ r.command }}</code><small>同意後，上面這一行原樣寫進電腦上的 Claude Code 權限設定（Claude Code 也用這份）。以後符合的指令直接跑，不再問；* 代表任何內容。</small>
+          {% elif r.scope in ("config", "connect") %}
+          {% elif r.command %}<code>{{ r.command }}</code><small>同意只算這一次。想以後都不問，在對話裡請它放行這類指令。</small>
+          {% elif r.scope == "framework" %}<small>會影響所有使用工作台的人。同意後工作台會在另外一份程式上改好，什麼時候上線看實作等級。</small>{% set best, because = suggested(r) %}<label class="level">實作等級 <select name="level" form="approve{{ r.id }}">{% for n, how in LEVELS.items() %}<option value="{{ n }}"{% if n == best %} selected{% endif %}>{{ n }}　{{ how }}{% if n == best %}（建議）{% endif %}</option>{% endfor %}</select></label><small>建議第 {{ best }} 級：{{ because }}</small>
+          {% else %}<small>同意後，它會列出要改的那幾行，由系統寫入；系統改不到的才請你自己改。</small>{% endif %}</div>
+        <form id="approve{{ r.id }}" method="post" action="/requests/{{ r.id }}/approve"><button {{ icon("check", "同意") }}{% if pre and not pre.done %} disabled{% endif %}></button></form>
+        <form method="post" action="/requests/{{ r.id }}/reject"><button {{ icon("close", "不要") }}></button></form>
+      </section>
+      {% endcall %}
+      {% endfor %}
+      {% for g in to_start %}
+      {% call fold("start-" ~ g.id, folded, "還沒開始做：" ~ g.about) %}
+      <section class="request">
+        <div><b>你已經同意這項改善</b><small>還沒開始做。開始後工作台會在另外一份程式上改好、跑完測試，再請你試用；你決定留下之前，正式站不會變。</small></div>
+        <form method="post" action="/grants/{{ g.id }}/start"><button class="main">開始做</button></form>
+      </section>
+      {% endcall %}
+      {% endfor %}
+      {% for e in edits %}
+      {% call fold("edit-" ~ e.id, folded, "改 " ~ e.repo ~ "：" ~ EDIT[e.state]) %}
+      <section class="change edit">
+        <b>改 {{ e.repo }}：{{ EDIT[e.state] }}{{ "，請在下面決定" if e.id in stopped }}</b>
+        {{ edit_body(e, coloured(e.diff)) }}
+        {% if e.state == "review" %}<div class="choices">
+          <form method="post" action="/edits/{{ e.id }}/confirm"><input type="hidden" name="key" value="{{ e.key }}"><button class="main">確認寫入</button></form>
+          <form method="post" action="/edits/{{ e.id }}/reject"><button>不寫入</button></form>
+        </div>{% endif %}
+      </section>
+      {% endcall %}
+      {% endfor %}
+      {% if advanced and advanced_on and advanced.state != "armed" %}
+      {% set names = {"finding": "正在確認資料夾", "choosing": "正在判斷要改哪個資料夾", "proposed": "等你回「可以」", "waiting": "排隊中", "working": "正在做", "confirm": "寫入前等你回「可以」", "write": "正在寫入", "writing": "正在寫入"} %}
+      {% call fold("advanced", folded, "高級模式：" ~ names[advanced.state]) %}
+      <section class="change edit advanced">
+        <b>高級模式：{{ names[advanced.state] }}</b>
+        <div class="choices"><form method="post" action="/advanced/{{ advanced.id }}/stop"><button>停止</button></form></div>
+        {{ advanced_body(advanced, coloured(advanced.diff)) }}
+      </section>
+      {% endcall %}
+      {% endif %}
+      {% for c, says, clash, more in changes %}
+      {% call fold("change-" ~ c.id, folded, "改工作台：" ~ c.about) %}
+      {{ change(c, says, clash, more, fix[c.id]) }}
+      {% endcall %}
+      {% endfor %}
+      {% if asks[1] %}
+      {% call fold("ask", folded, "待決策事項：" ~ asks[1][0].question) %}
+      <section class="ask" data-said="{{ said }}">
+        <b>待決策事項</b>
+        <input type="hidden" name="seen" value="{{ seen }}" form="reply">
+        {% for q in asks[1] %}{% set n = loop.index0 %}{% set number = loop.index %}
+        <fieldset{% if q.turn and q.change %} data-go{% endif %}{% if q.kind == "found" %} data-all{% endif %}><legend>{{ number }}. {{ q.question }}</legend>
+          {% for o in q.options %}
+          <label><input type="checkbox" form="reply" name="pick{{ n }}" value="{{ loop.index0 }}" data-question="{{ q.question }}" data-option="{{ o }}"{% if o == "退回這項改動" and q.change in gone %} data-gone{% endif %}><i>{{ "abcdef"[loop.index0] }}.</i><span>{{ o }}{% if loop.first %} <small>建議</small>{% endif %}</span></label>
+          {% endfor %}
+          <label><input type="checkbox" form="reply" name="pick{{ n }}" value="other" data-question="{{ q.question }}" data-option="" data-code="{{ number }}{{ "abcdefg"[q.options|length] }}"><i>{{ "abcdefg"[q.options|length] }}.</i><span>其它，請在對話中說明</span></label>
+        </fieldset>
+        {% endfor %}
+      </section>
+      {% endcall %}
+      {% endif %}
+      {% if found %}<section class="found"><b>先看查到的原文，說明隨後補上</b><pre><code>{{ found }}</code></pre></section>{% endif %}
+      {% if status %}<p class="glance">現在：{% if status.since %}<span class="running" data-since="{{ status.since }}" data-what="{{ status.now }}">{{ status.now }}</span>{% else %}{{ status.now }}{% endif %}。你要做：{{ status.todo }}。</p>{% endif %}
+    </div>
+  </div>
+  <form class="send" id="reply" method="post" action="/cards/{{ card.id }}/reply">
+    {{ attach() }}
+    <textarea name="text" rows="3" placeholder="回覆這張卡，可以貼上截圖（Shift+Enter 換行）" required></textarea>
+    <button {{ icon("send", "送出") }}></button>
+  </form>
+  {% else %}
+  <header><a class="brand" href="/">工作台</a><a href="/calendar" {{ icon("calendar", "Calendar") }}></a><a href="/settings" {{ icon("settings", "設定") }}></a><a href="/new" {{ icon("plus", "新對話") }}></a></header>
+  {% if month %}
+  <div class="home wide-home">{% include "_calendar.html" %}</div>
+  {% else %}
+  <div class="home">
+    <h1 id="hello" data-live>{% if waiting and not new %}{{ waiting }} 件待處理{% else %}要交辦什麼？{% endif %}</h1>
+    <form class="send" method="post" action="{{ "/cards" if new else "/messages" }}">
+      {{ attach() }}
+      <textarea name="text" rows="3" placeholder="{{ "開一個新對話，可以貼上截圖（Shift+Enter 換行）" if new else "丟一件事給工作台，可以貼上截圖" }}" required{% if new %} autofocus{% endif %}></textarea>
+      <button {{ icon("send", "送出") }}></button>
+    </form>
+    <div id="just" data-live>{% for c, time in just %}<p>剛登記：<a class="from" href="/cards/{{ c.id }}">{{ list.kind(c) }}{{ c.title }}</a> {{ time }}</p>{% endfor %}</div>
+    {% if new %}
+    <p class="empty">提醒和追蹤也直接說就好：</p>
+    <ul class="empty">
+      <li>每個工作日早上 8 點提醒我看待辦清單</li>
+      <li>明天下午 3 點提醒我回電話</li>
+      <li>每天早上幫我查某個套件有沒有新版，有才告訴我</li>
+    </ul>
+    {% else %}
+    <div id="home" data-live>
+      {% if inbox["待處理"] or inbox["處理中"] or groups[0][1] or groups[1][1] or groups[2][1] %}{{ list.groups(groups, inbox) }}
+      {% else %}<p class="empty">還沒有卡片。在上面丟一件事給工作台，它會先查過再回你。</p>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+</main>
+{% if settings %}
+<dialog id="box" aria-label="設定">
+  <header><h1>設定</h1><button class="close" type="button" {{ icon("close", "關閉設定") }}></button></header>
+  <div role="tablist">
+    {% if claude %}<button type="button" role="tab" data-tab="claude">帳號</button>{% endif %}
+    <button type="button" role="tab" data-tab="runs">提醒與追蹤</button>
+    <button type="button" role="tab" data-tab="sources">來源</button>
+    <button type="button" role="tab" data-tab="grants">權限</button>
+    <button type="button" role="tab" data-tab="memories">記憶</button>
+  </div>
+  <div id="settings">
+    {% if claude %}
+    <section id="claude" data-live>
+      {% for a in claude.accounts %}
+      <div class="entry"><span>{{ a.name }}{% if a.plan %} · {{ a.plan }}{% endif %}{% if a.current %} · 使用中{% endif %}<small>{% if a.week is not none %}本週已用 {{ a.week }}%{% if a.anew[1] %}（{{ a.anew[1] }} 重算）{% endif %} · {% endif %}{% if a.hours is not none %}5 小時已用 {{ a.hours }}% · {% endif %}{% if a.full %}{{ a.again }} 恢復 · {% endif %}{% if a.lost %}登入已失效，請重新登入{% elif a.ends %}登入到 {{ a.ends }}{% elif a.id == "first" %}長效 token{% endif %}</small></span>
+        {% if not a.current %}<form method="post" action="/accounts/{{ a.id }}/use"><button {{ icon("check", "換成這個帳號") }}></button></form>
+        {% if a.id != "first" %}<form method="post" action="/accounts/{{ a.id }}/remove"><button {{ icon("close", "移除帳號") }}></button></form>{% endif %}{% endif %}</div>
+      {% else %}<p class="empty">{{ "還沒有帳號。" if claude.online else "電腦沒有連線。" }}</p>{% endfor %}
+      {% if claude.error %}<p class="error">{{ claude.error }}</p>{% endif %}
+      {% if claude.login %}
+      <p>1. <a href="{{ claude.login.url }}" target="_blank" rel="noreferrer">打開登入頁</a>，登入要給工作台用的帳號</p>
+      <form class="code" method="post" action="/accounts/code"><label for="code">2. 貼上登入後畫面上的代碼</label>
+        <div><input id="code" type="text" name="code" autocomplete="off" required><button {{ icon("send", "送出代碼") }}></button></div></form>
+      <form method="post" action="/accounts/cancel"><button {{ icon("close", "取消登入") }}></button></form>
+      {% elif claude.online %}<form method="post" action="/accounts/add"><button {{ icon("plus", "新增帳號，或重新登入") }}></button></form>{% endif %}
+    </section>
+    {% endif %}
+    <section id="sources" data-live>
+      {% for s in sources %}
+      {% set connected = s.state in ("on", "preview") %}
+      <div class="source" data-source="{{ s.id }}">
+        <h2>{{ s.icon }} {{ s.title }}{% if s.state == "preview" %}<small>{{ s.preview|length }} {{ "筆行程" if s.kind == "calendar" else "個對話" }}</small>{% elif s.state == "on" %}<small>使用中</small>{% elif s.state == "off" %}<small>已停用</small>{% endif %}</h2>
+        {% if s.problem and connected %}
+        <details id="fix-{{ s.id }}"><summary class="error">連不上：{{ s.problem }}</summary>
+          {% if s.password %}{{ password_line(s, "換密碼") }}{% endif %}
+          {{ connect_form(s) }}
+        </details>
+        {% elif s.problem %}<p class="error">連不上：{{ s.problem }}</p>{% endif %}
+        {% if s.state == "preview" %}
+        <form method="post" action="/sources/{{ s.id }}/enable">
+          {% if s.preview %}
+          <details id="list-{{ s.id }}"><summary>{{ "看行程" if s.kind == "calendar" else "看對話" }}</summary>
+            {% if s.kind == "calendar" %}
+            {% for t in s.lines %}<p class="topic">{{ t.title }}<small>{{ t.when }}</small></p>{% endfor %}
+            {% else %}
+            {% for t in s.preview %}<label class="topic"><input type="checkbox" name="include" value="{{ t.key }}" checked> {{ t.key }}<small>{{ t.count }} 次，最近 {{ t.last[5:16]|replace("T", " ") }}</small></label>{% endfor %}
+            {% endif %}
+          </details>
+          {% endif %}
+          <button class="main">啟用</button>
+        </form>
+        {% elif s.state == "on" %}
+        <form method="post" action="/sources/{{ s.id }}/disable"><button>停用</button></form>
+        {% endif %}
+        {% if s.ask and s.ask.state == "waiting" %}<p class="running">{{ "電腦沒有連線，連上後才會測試。" if offline else "正在你的電腦上測試…" }}</p>
+        {% elif s.ask and s.ask.state == "failed" %}<p class="error">沒有接上：{{ s.ask.why }}</p>
+        {% endif %}
+        {% if s.ask and s.ask.state == "password" %}{{ password_line(s, "還差密碼") }}
+        {% elif s.ask and s.ask.state == "failed" and s.password %}{{ password_line(s, "換密碼") }}{% endif %}
+        {% if not connected %}
+        <details id="connect-{{ s.id }}" open><summary>連接</summary>{{ connect_form(s) }}</details>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    <section id="runs" data-live>
+      {% for mode, name in (("remind", "提醒"), ("track", "追蹤")) %}
+      <h2>{{ name }}</h2>
+      {% for s, c, time, last in schedules if s.mode == mode %}
+      <div class="entry"><a href="/cards/{{ c.id }}" title="{{ s.text }}">{{ c.title }}<small>#{{ c.id }} · {{ time }}{% if mode == "track" %} · {{ "上次看到：" ~ last[0][:60] if last else "還沒檢查過" }}{% endif %}</small></a>
+        <form method="post" action="/schedules/{{ s.id }}/disable"><button {{ icon("close", "停止" ~ name) }}></button></form></div>
+      {% else %}<p class="empty">沒有{{ name }}，在對話裡說就能新增，例如「{{ "每個工作日早上 8 點提醒我看待辦清單" if mode == "remind" else "每天早上查某個套件有沒有新版，有才告訴我" }}」。</p>{% endfor %}
+      {% endfor %}
+    </section>
+    <section id="grants" data-live>
+      <p class="empty">放行在對話裡說；收回就改電腦上的 ~/.claude/settings.json。</p>
+      {% for kind, name in (("allow", "直接跑"), ("ask", "每次問"), ("deny", "不准")) if rules[kind] %}
+      <h2>{{ name }}</h2>
+      {% for r in rules[kind] %}<div class="entry"><span><code>{{ r }}</code></span></div>{% endfor %}
+      {% endfor %}
+      {% if lookups %}<h2>可以搜尋和查詢</h2>
+      {% for x in lookups %}<div class="entry"><span>{{ x.about }}<small><code>{{ x.command }}</code></small></span></div>{% endfor %}{% endif %}
+    </section>
+    <section id="memories" data-live>
+      {% for text, p in memories %}
+      <div class="entry"><span>{{ text }}{% if p %}<small>{{ p.created_at[5:10] }}{% if p.card_id %} · 來自 #{{ p.card_id }}{% endif %}</small>{% endif %}</span>
+        <form method="post" action="/memory/forget"><input type="hidden" name="text" value="{{ text }}"><button {{ icon("close", "忘記") }}></button></form></div>
+      {% else %}<p class="empty">沒有。</p>{% endfor %}
+    </section>
+  </div>
+</dialog>
+{% endif %}
+
+{% if card %}
+<div id="divider" role="separator" aria-orientation="vertical"></div>
+<aside id="panel" aria-label="成品">
+  <header><h1 id="panel-title"></h1><span id="panel-tools"></span><button class="close" type="button" {{ icon("close", "關閉") }}></button></header>
+  <div id="panel-body"></div>
+</aside>
+<div id="tabs"><button type="button" data-view="talk" {{ icon("talk", "對話") }}></button><button type="button" data-view="panel" {{ icon("page", "成品") }}></button></div>
+{% endif %}
+{% endblock %}

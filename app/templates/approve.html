@@ -1,0 +1,25 @@
+{# Where the user agrees to what the trial cannot show. Loads neither style.css nor page.js, which looks may change. #}
+{% from "_sheet.html" import sheet %}<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>核准：{{ c.about }}</title>
+<link rel="stylesheet" href="/static/approve.css?v={{ VERSION }}">
+</head>
+<body>
+{# forms, not links, and no script: see the note on links in the design #}
+<form class="back" action="/cards/{{ c.card_id }}"><button class="plain">← 回到 #{{ c.card_id }}</button></form>
+<h1>{{ c.about }}</h1>
+{% if changed %}<p><b>剛剛跟上最新版，說明可能有變，請再看一次。</b></p>{% endif %}
+{% if c.looks %}<p>看得到的部分請在試用版看。這頁是試用版看不到的部分。</p>{% endif %}
+{{ sheet(c.told) }}
+<details><summary>改了 {{ c.files|length }} 個檔案</summary><ul>{% for f in c.files %}<li>{{ f }}{{ "（要核准）" if f in c.guarded }}</li>{% endfor %}</ul></details>
+{% if diff %}<details><summary>程式差異</summary><pre>{{ diff }}</pre></details>{% endif %}
+<form method="post" action="/changes/{{ c.id }}/keep">
+  <input type="hidden" name="commit" value="{{ c.commit_id }}"><input type="hidden" name="approved" value="{{ yes }}">
+  <button>核准並上線</button> <button class="plain" form="later">先不要</button>
+</form>
+<form id="later" action="/cards/{{ c.card_id }}"></form>
+</body>
+</html>

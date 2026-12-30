@@ -1,0 +1,21 @@
+{
+ "host-status": {
+  "about": "what the agent and you will read: which machine, what it shows",
+  "argv": [
+   "ssh",
+   "my-host",
+   "uptime"
+  ]
+ },
+ "app-logs": {
+  "about": "logs of the job on that machine",
+  "argv": [
+   "ssh",
+   "my-host"
+  ],
+  "search": "~/app/logs",
+  "types": [
+   "*.log"
+  ]
+ }
+}

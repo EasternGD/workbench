@@ -1,0 +1,27 @@
+{% macro groups(groups, inbox, current=None) %}
+{% for name, cards in groups %}
+{% set extra = inbox.get(name, []) %}
+{% if name == "今天關閉" %}
+{% if cards %}
+<details class="group"><summary>今天關閉（{{ cards|length }}）</summary>{{ items(cards, current) }}</details>
+{% endif %}
+{% elif cards or extra or name == "待處理" %}
+<section class="group"><h2>{{ name }}</h2>
+  {% if name == "待處理" and not cards and not extra %}<p class="empty">目前沒有待處理的事</p>{% endif %}
+  {% for text in extra %}<div class="item pending" title="{{ text }}">{{ text[:60] }}</div>{% endfor %}
+  {{ items(cards, current) }}
+</section>
+{% endif %}
+{% endfor %}
+{% endmacro %}
+
+{% macro items(cards, current) %}
+{% for c in cards %}
+<a class="item{% if c.id == current %} current{% endif %}{% if c.unread %} unread{% endif %}" href="/cards/{{ c.id }}" title="{{ c.title }}">
+  <span class="line"><b>{{ kind(c) }}<span class="no">#{{ c.id }}</span> {{ c.title }}</b><time>{{ c.updated_at|ago }}</time></span>
+  {% if c.mark or c.summary %}<small>{% if c.mark %}<span class="badge {{ c.status }}">{{ c.mark }}</span>{% endif %}{{ c.summary }}</small>{% endif %}
+</a>
+{% endfor %}
+{% endmacro %}
+
+{% macro kind(c) %}{% if c.kind != "talk" %}<i data-kind="{{ c.kind }}" role="img" aria-label="{{ KIND[c.kind] }}" title="{{ KIND[c.kind] }}"></i>{% endif %}{% endmacro %}

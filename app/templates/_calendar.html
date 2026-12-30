@@ -1,0 +1,22 @@
+{% import "_list.html" as list with context %}
+<div class="months">
+  <h1>{{ month.first.year }} 年 {{ month.first.month }} 月</h1>
+  <a href="/calendar/{{ month.before }}" data-icon="left" aria-label="上個月" title="上個月"></a>
+  <a href="/calendar/{{ month.after }}" data-icon="right" aria-label="下個月" title="下個月"></a>
+  <a class="from" href="/calendar">今天</a>
+</div>
+<div id="calendar" data-live>
+  <div class="week names" aria-hidden="true">{% for d in "日一二三四五六" %}<b>{{ d }}</b>{% endfor %}</div>
+  {% for week in month.weeks %}
+  <div class="week">
+    {% for day, entries in week %}
+    <div class="day{% if not day %} outside{% elif not entries and day != month.today %} free{% endif %}{% if day == month.today %} today{% endif %}">
+      {% if day %}<time datetime="{{ day.isoformat() }}">{{ day.day }}<small>（週{{ "日一二三四五六"[loop.index0] }}）</small></time>
+      {% for e in entries %}{% if e.one is defined %}{% set tag %}<svg class="tag" aria-hidden="true"{% if e.one.color %} data-color="{{ e.one.color }}"{% endif %}><rect class="tint" width="100%" height="100%"{% if e.one.color %} fill="{{ e.one.color }}"{% endif %}/><rect width="3" height="100%"{% if e.one.color %} fill="{{ e.one.color }}"{% endif %}/></svg>{% endset %}{% set past = " past" if day < month.today else "" %}{% if e.card %}<a class="event{{ past }}" href="/cards/{{ e.card.id }}" title="{{ e.time }} {{ e.title }}（{{ e.source }}）">{{ tag }}<span>{{ e.time }}</span> {{ e.title }}</a>{% else %}<details class="event{{ past }}" id="event{{ e.one.id }}"><summary title="{{ e.time }} {{ e.title }}（{{ e.source }}）">{{ tag }}<span>{{ e.time }}</span> {{ e.title }}</summary>
+        <p>時間：{{ e.time }}</p>{% if e.one.location %}<p>地點：{{ e.one.location }}</p>{% endif %}{% if e.one.note %}<p class="memo">備註：{{ e.one.note }}</p>{% endif %}<p>來源：{{ e.source }}</p></details>{% endif %}{% else %}<a href="/cards/{{ e.card.id }}"{% if e.due %} class="due"{% endif %} title="{{ e.time }} {{ e.card.title }}{% if e.due %}（時間到了，對話還沒關閉）{% endif %}">{{ list.kind(e.card) }}<span>{{ e.time }}</span> {{ e.card.title }}</a>{% endif %}{% endfor %}{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  {% if not month.any %}<p class="empty">這個月沒有排定日期的待處理事項。在對話裡說一聲就能新增提醒或追蹤。</p>{% endif %}
+</div>

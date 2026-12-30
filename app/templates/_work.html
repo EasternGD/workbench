@@ -1,0 +1,42 @@
+{# a change to a repo, and one time of 高級模式: what there is to tell of it, and its one line once it is over #}
+{% macro edit_body(e, diff) %}
+<p>{{ e.task }}</p>
+{% if e.wish %}<p>後來決定的：{{ e.wish }}</p>{% endif %}
+{% if e.summary %}<p>{{ e.summary }}</p>{% endif %}
+{% if e.note %}<p>{{ e.note }}</p>{% endif %}
+{% if e.tree and e.state != "undone" %}<p>改在另一份 worktree，原資料夾沒動：<code>{{ e.tree }}</code></p>{% endif %}
+{% if e.tests %}<p><b>測試（agent 回報）</b> {{ e.tests }}</p>{% endif %}
+{% if e.files %}<ul>{% for f in e.files %}<li>{{ f.how }} <code>{{ f.path }}</code></li>{% endfor %}</ul>{% endif %}
+{% if diff %}<details{% if e.state == "review" %} open{% endif %}><summary>看程式差異</summary><pre><code>{{ diff }}</code></pre></details>{% endif %}
+{% if e.state == "done" %}<small>沒有 commit。要還原就按「退回」，或在下面打「退回」。</small>{% endif %}
+{% endmacro %}
+
+{% macro advanced_body(a, diff) %}
+{% if a.folders %}<ul>{% for f in a.folders %}<li><code>{{ f }}</code></li>{% endfor %}</ul>{% endif %}
+{% if a.summary %}<p>{{ a.summary }}</p>{% endif %}
+{% if a.tests %}<p><b>測試（agent 回報）</b> {{ a.tests }}</p>{% endif %}
+{% if a.note %}<p>{{ a.note }}</p>{% endif %}
+{% if a.files %}<ul>{% for f in a.files %}<li>{{ f.how }} <code>{{ f.path }}</code></li>{% endfor %}</ul>{% endif %}
+{% if diff %}<details{% if a.state == "confirm" %} open{% endif %}><summary>看程式差異</summary><pre><code>{{ diff }}</code></pre></details>{% endif %}
+{% endmacro %}
+
+{# one of several that wait: all but the newest are a line until opened #}
+{% macro fold(key, folded, title) %}
+{% if key in folded %}<details class="fold" id="fold-{{ key }}"><summary>{{ title }}</summary>{{ caller() }}</details>{% else %}{{ caller() }}{% endif %}
+{% endmacro %}
+
+{# after: the turn it follows, part of its name so that an open page moves it when that changes #}
+{% macro line_of(item, after, coloured, EDIT, undo_advanced) %}
+{% set kind, x = item %}
+{% set names = {"done": "做完了", "stopped": "停止了", "failed": "沒做成", "undone": "已退回"} %}
+<div class="past" id="{{ kind }}-{{ x.id }}" data-turn="{{ kind }}-{{ x.id }}-{{ after }}" data-live>
+  <details><summary>{% if kind == "config" %}<b>個人設定：{{ {"done": "改好了", "failed": "沒改成", "undone": "已退回"}[x.state] }}</b> {{ x.changes|config_lines|map(attribute=0)|unique|join("、") }}{% elif kind == "edit" %}<b>改 {{ x.repo }}：{{ EDIT[x.state] }}</b> {{ x.summary or x.task }}{% else %}<b>高級模式：{{ names[x.state] }}</b> {{ x.summary or x.note }}{% endif %}</summary>
+    {% if kind == "config" %}<ul>{% for name, how, line in x.changes|config_lines %}<li>{{ name }}｜{{ how }} <code>{{ line }}</code></li>{% endfor %}</ul>{% if x.note %}<p>{{ x.note }}</p>{% endif %}
+    {% elif kind == "edit" %}{{ edit_body(x, coloured(x.diff)) }}{% else %}{{ advanced_body(x, coloured(x.diff)) }}
+    {% if x.id == undo_advanced %}<small>沒有 commit。要還原就按「退回」，或在下面打「退回」。</small>{% endif %}{% endif %}
+  </details>
+  {% if kind == "config" and x.state == "done" %}<form method="post" action="/config/{{ x.id }}/undo"><button>退回</button></form>
+  {% elif kind == "edit" and x.state == "done" %}<form method="post" action="/edits/{{ x.id }}/undo"><button>退回</button></form>
+  {% elif kind == "advanced" and x.id == undo_advanced %}<form method="post" action="/advanced/{{ x.id }}/undo"><button>退回</button></form>{% endif %}
+</div>
+{% endmacro %}

@@ -1,0 +1,7 @@
+[
+  {"id": "sample-haircut", "title": "剪頭髮", "days": -3, "time": "11:00", "color": "#2e9e6b", "location": "範例理髮店", "note": ""},
+  {"id": "sample-library", "title": "圖書館還書", "days": 0, "all_day": true, "location": "範例圖書館一樓", "note": "三本書和一張光碟"},
+  {"id": "sample-dentist", "title": "牙醫回診", "days": 3, "time": "14:00", "color": "#f35f8c", "location": "範例牙醫診所", "note": "帶健保卡"},
+  {"id": "sample-yoga", "title": "瑜珈課", "days": 2, "time": "19:30", "color": "#e8a317", "location": "範例活動中心", "note": "帶瑜珈墊"},
+  {"id": "sample-yoga", "title": "瑜珈課", "days": 9, "time": "19:30", "color": "#e8a317", "location": "範例活動中心", "note": "帶瑜珈墊"}
+]

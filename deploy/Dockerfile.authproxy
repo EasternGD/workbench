@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+RUN pip install --no-cache-dir 'aiohttp>=3.11'
+ENV PYTHONUNBUFFERED=1 BIND=0.0.0.0
+WORKDIR /srv
+COPY authproxy ./authproxy
+CMD ["python", "-m", "authproxy.server"]
